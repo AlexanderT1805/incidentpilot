@@ -14,7 +14,10 @@ export async function upstream(url:string,init:RequestInit,service:string,retrie
  for(let attempt=0;;attempt++){
   let code=0;
   try{
-   const r=await fetch(url,{...init,redirect:'error',signal:AbortSignal.timeout(8000)});
+   // Older Workers compatibility dates reject redirect:'error' before sending.
+   // Manual mode plus the explicit 3xx rejection keeps credentials on the original host.
+   const r=await fetch(url,{...init,redirect:'manual',signal:AbortSignal.timeout(8000)});
+   if(r.status>=300&&r.status<400)throw new Fault(service+'_unexpected_redirect');
    if(r.ok)return r;
    code=r.status;
    if(attempt<retries&&(code===429||code>=500)){

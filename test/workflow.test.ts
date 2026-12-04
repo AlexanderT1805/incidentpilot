@@ -109,3 +109,21 @@ test('failed poll is visible to the team without leaking upstream data',async()=
  assert.equal(cfg.pollError.code,'poll_failed');
  assert.equal(JSON.stringify(cfg).includes('private upstream'),false);
 });
+test('outbound requests accept direct responses but never follow redirects carrying credentials', async(ctx)=>{
+ const {upstream}=await import('../src/providers');
+ const url='https://github.com/login/oauth/access_token';
+ let status=302;
+ const mock=ctx.mock.method(globalThis,'fetch',async(input:RequestInfo|URL,init?:RequestInit)=>{
+  assert.equal(input,url);
+  assert.equal(init?.redirect,'manual');
+  return status===302
+   ? new Response(null,{status,headers:{Location:'https://example.com/'} })
+   : Response.json({error:'bad_verification_code'});
+ });
+ await assert.rejects(upstream(url,{method:'POST',body:'code=synthetic'},'oauth',1),{message:'oauth_unexpected_redirect'});
+ assert.equal(mock.mock.callCount(),1);
+ status=200;
+ const result=await upstream(url,{method:'POST',body:'code=synthetic'},'oauth');
+ assert.deepEqual(await result.json(),{error:'bad_verification_code'});
+ assert.equal(mock.mock.callCount(),2);
+});
