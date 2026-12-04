@@ -127,3 +127,23 @@ test('outbound requests accept direct responses but never follow redirects carry
  assert.deepEqual(await result.json(),{error:'bad_verification_code'});
  assert.equal(mock.mock.callCount(),2);
 });
+test('Sentry lists only the configured project on the supported endpoint and fetches the latest fresh event', async(ctx)=>{
+ const api='https://eu.sentry.io';
+ const conf={SENTRY_TOKEN:'test-token',SENTRY_ORG:'sandbox',SENTRY_PROJECT:'checkout-demo',SENTRY_BASE_URL:api};
+ const now=new Date().toISOString();
+ const mock=ctx.mock.method(globalThis,'fetch',async(input:RequestInfo|URL,init?:RequestInit)=>{
+  const u=new URL(String(input));
+  assert.equal(u.origin,api);
+  assert.equal(new Headers(init?.headers).get('authorization'),'Bearer test-token');
+  if(u.pathname==='/api/0/organizations/sandbox/issues/'){
+   assert.deepEqual(Object.fromEntries(u.searchParams),{project:'checkout-demo',sort:'new',query:'is:unresolved',limit:'12'});
+   return Response.json([{id:'42',title:'Checkout failed',firstSeen:now},{id:'43',firstSeen:'2000-01-01T00:00:00.000Z'}]);
+  }
+  assert.equal(u.pathname,'/api/0/organizations/sandbox/issues/42/events/latest/');
+  return Response.json({eventID:'fixture-event',dateCreated:now,release:'fixture-release'});
+ });
+ const rows=await liveProviders(conf).list();
+ assert.deepEqual(rows.map(({id,release})=>({id,release})),[{id:'42',release:'fixture-release'}]);
+ await assert.rejects(liveProviders({...conf,SENTRY_PROJECT:'-1'}).list(),{message:'sentry_not_configured'});
+ assert.equal(mock.mock.callCount(),2);
+});

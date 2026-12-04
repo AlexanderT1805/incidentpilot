@@ -40,7 +40,7 @@ async function githubJWT(app:string,pem:string){
 }
 const gh=(token:string)=>({...auth(token),Accept:'application/vnd.github+json','User-Agent':'IncidentPilot/0.1','X-GitHub-Api-Version':'2022-11-28'});
 export function liveProviders(e:Config):Providers{
- const sentry=e.SENTRY_TOKEN&&e.SENTRY_ORG&&e.SENTRY_PROJECT;
+ const sentry=e.SENTRY_TOKEN&&e.SENTRY_ORG&&/^[a-z0-9_][a-z0-9_-]*$/i.test(e.SENTRY_PROJECT??'');
  const github=e.GH_APP_ID&&e.GH_APP_PRIVATE_KEY&&e.GH_INSTALLATION_ID&&/^[\w.-]+\/[\w.-]+$/.test(e.GH_REPO??'');
  const gemini=e.GEMINI_API_KEY,slack=e.SLACK_WEBHOOK_URL;
  const configuredSecrets=[e.SENTRY_TOKEN,e.GEMINI_API_KEY,e.GH_OAUTH_CLIENT_SECRET,e.GH_APP_PRIVATE_KEY,e.SLACK_WEBHOOK_URL].filter((s):s is string=>!!s&&s.length>=8).flatMap(s=>[s,encodeURIComponent(s),JSON.stringify(s).slice(1,-1)]);
@@ -66,7 +66,8 @@ export function liveProviders(e:Config):Providers{
   async list(){
    if(!sentry)throw new Fault('sentry_not_configured',409);
    const getS=async(path:string)=>await (await upstream(sr.origin+'/api/0'+path,{headers:auth(e.SENTRY_TOKEN!)},'sentry',1)).json();
-   const data=await getS('/projects/'+enc(e.SENTRY_ORG!)+'/'+enc(e.SENTRY_PROJECT!)+'/issues/?sort=new&query=is%3Aunresolved&per_page=12') as W[];
+   const params=new URLSearchParams({project:e.SENTRY_PROJECT!,sort:'new',query:'is:unresolved',limit:'12'});
+   const data=await getS('/organizations/'+enc(e.SENTRY_ORG!)+'/issues/?'+params) as W[];
    if(!Array.isArray(data))throw new Fault('sentry_invalid_response');
    const out:EventRecord[]=[];
    for(const issue of data.slice(0,12)){
