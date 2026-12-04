@@ -7,3 +7,4 @@ data/
 !.env.example
 *.sqlite*
 *.pem
+/wrangler.production.json
